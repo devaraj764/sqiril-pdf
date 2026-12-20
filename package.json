@@ -1,11 +1,22 @@
 {
   "name": "sqiril-pdf",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "private": true,
-  "description": "A PDF app for [Sqiril Copilot](https://github.com/devaraj764/SqirilCopilot): read, mark up, fill in and sign PDFs, with the Copilot finding and filling the parts you ask for.",
+  "description": "A PDF app for [Sqiril Copilot](https://github.com/devaraj764/SqirilCopilot): read, mark up and fill in PDFs, with the Copilot finding and filling the parts you ask for.",
   "type": "module",
   "license": "MIT",
-  "engines": {
-    "node": ">=24"
+  "engines": { "node": ">=24" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "fflate": "^0.8.4",
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^5.4.0"
+  },
+  "devDependencies": { "puppeteer-core": "^24.43.1", "rolldown": "^1.5.1" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "npm run build && npm test",
+    "e2e": "node scripts/e2e.mjs"
   }
 }

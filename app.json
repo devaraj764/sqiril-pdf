@@ -1,0 +1,93 @@
+{
+  "id": "pdf",
+  "name": "PDF",
+  "version": "0.1.0",
+  "description": "Open PDFs in Sqiril, mark them up and fill them in yourself, and watch the Copilot do the same, with Keep and Undo for each change.",
+  "about": "A PDF viewer and form filler in Sqiril's window. The Copilot reads the text of PDFs in the folders you choose, fills in their forms, and highlights, notes and types on them; you see its changes marked on the page, and Keep or Undo each one. The text and pictures already in the PDF are never changed. Nothing is uploaded: the app has no network access.",
+  "author": "Sqiril",
+  "homepage": "https://github.com/devaraj764/sqiril-pdf",
+  "license": "MIT",
+  "icon": "icon.svg",
+  "minSqirilVersion": "0.1.0-beta.4",
+  "run": {
+    "command": "node",
+    "args": [
+      "src/server.js"
+    ]
+  },
+  "folders": true,
+  "screen": {
+    "dir": "ui",
+    "entry": "index.html",
+    "opens": [
+      ".pdf"
+    ]
+  },
+  "tools": [
+    {
+      "name": "pdfs_list",
+      "does": "List the PDF files in the folders you allowed, newest first",
+      "changes": false
+    },
+    {
+      "name": "pdf_open",
+      "does": "Open a whole PDF for the viewer screen (pages, form fields and marks)",
+      "changes": false
+    },
+    {
+      "name": "pdf_version",
+      "does": "When a file last changed, so the viewer notices the Copilot's changes",
+      "changes": false
+    },
+    {
+      "name": "pdf_read",
+      "does": "Read the text of a PDF page by page, with where each line is",
+      "changes": false
+    },
+    {
+      "name": "pdf_fields",
+      "does": "List the form fields of a PDF and their values",
+      "changes": false
+    },
+    {
+      "name": "pdf_marks",
+      "does": "List the highlights, notes and typed text Sqiril put on a PDF",
+      "changes": false
+    },
+    {
+      "name": "pdf_fill",
+      "does": "Fill in the form fields of a PDF in place; the change can be undone",
+      "changes": true
+    },
+    {
+      "name": "pdf_mark",
+      "does": "Highlight words, add notes or type text on a PDF in place; the change can be undone",
+      "changes": true
+    },
+    {
+      "name": "pdf_remove_marks",
+      "does": "Remove marks Sqiril put on a PDF",
+      "changes": true
+    },
+    {
+      "name": "pdf_save",
+      "does": "Save what you did in the viewer (fields filled, marks added or removed)",
+      "changes": true
+    },
+    {
+      "name": "pdf_changes",
+      "does": "List the Copilot's changes you have not kept or undone, with what each changed",
+      "changes": false
+    },
+    {
+      "name": "pdf_undo",
+      "does": "Undo one of the Copilot's changes: the file goes back as it was",
+      "changes": true
+    },
+    {
+      "name": "pdf_keep",
+      "does": "Accept one of the Copilot's changes so it stays",
+      "changes": true
+    }
+  ]
+}
