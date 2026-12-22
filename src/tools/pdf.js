@@ -3,9 +3,10 @@
 // the page, as a person sees it. Every change goes through the SDK's saveFile, so it can be undone or kept; the old file is kept in "Sqiril undo".
 import fs from 'node:fs';
 import path from 'node:path';
-import { allowed, changes, input, resolveInside } from '../sdk/index.js';
+import { allowed, changes, input, output, resolveInside } from '../sdk/index.js';
 import { addMarks, describe, diff, fill, removeMarks } from '../pdf/pdf.js';
 import { readText } from '../pdf/text.js';
+import { editPages, extract, infoOf, merge, setInfo } from '../pdf/pages.js';
 
 const PDF = /\.pdf$/i;
 const SKIP = new Set(['node_modules', '.git', 'Sqiril undo', 'Deleted by Sqiril']);
@@ -57,7 +58,71 @@ function toMarks(list, d) {
 const where = (m) => `page ${m.page + 1}`;
 const markLine = (m, size) => `${m.id}: ${m.type} on ${where(m)}${m.text ? ` "${m.text.slice(0, 80)}"` : ''}${m.contents && m.contents !== m.text ? ` (${m.contents.slice(0, 80)})` : ''}`;
 
+const FIND_MAX = 100, CTX = 70;
 export default [
+  {
+    name: 'pdf_find', readOnly: true,
+    description: 'Every place a word or phrase is in a PDF\'s text: the page, how far down it is (y, in points) and the line it is in. Give page to look on one page, matchCase to tell capitals apart. A scanned PDF has no text to find.',
+    inputSchema: { type: 'object', properties: { path: prop, text: { type: 'string' }, page: { type: 'integer' }, matchCase: { type: 'boolean' } }, required: ['path', 'text'] },
+    run: async ({ path: p, text, page, matchCase }) => {
+      if (typeof text !== 'string' || !text.trim()) throw new Error('Give the words to look for in "text".');
+      const { f, buf } = file(p), pages = await readText(buf), only = pageNo(page, pages.length), hits = []; let total = 0;
+      const nd = matchCase === true ? text : text.toLowerCase();
+      for (const pg of pages) {
+        if (only !== undefined && pg.page !== only - 1) continue;
+        for (const l of pg.lines || []) { const hay = matchCase === true ? l.text : l.text.toLowerCase(); for (let i = hay.indexOf(nd); i >= 0; i = hay.indexOf(nd, i + nd.length)) { total++; if (hits.length < FIND_MAX) hits.push(`page ${pg.page + 1}, y ${Math.round(pg.h - l.y)}: ${JSON.stringify(l.text.length > 160 ? `${l.text.slice(Math.max(0, i - CTX / 2), i + text.length + CTX / 2)}` : l.text)}`); } }
+      }
+      return total ? `${total} place${total === 1 ? '' : 's'} in ${path.basename(f)}${total > hits.length ? ` (first ${hits.length})` : ''}:\n${hits.join('\n')}` : `${JSON.stringify(text)} is not in the text of ${path.basename(f)}.`;
+    },
+  },
+  {
+    name: 'pdf_info', readOnly: true,
+    description: 'A PDF\'s properties: title, author, subject, keywords, who made it and when, its page count, each page\'s size and turn, and how many form fields and marks it has.',
+    inputSchema: { type: 'object', properties: { path: prop }, required: ['path'] },
+    run: async ({ path: p }) => {
+      const { f, buf } = file(p), i = await infoOf(buf), d = await describe(buf), st = fs.statSync(f);
+      const sizes = [...new Set(d.sizes.map((s, k) => `${Math.round(s.w)} x ${Math.round(s.h)}${i.rotations[k] ? ` turned ${i.rotations[k]}` : ''}`))];
+      return [`${path.basename(f)}: ${i.pages} page${i.pages === 1 ? '' : 's'}, ${(st.size / 1024).toFixed(0)} KB`, `title: ${i.title || '(none)'}`, `author: ${i.author || '(none)'}`, `subject: ${i.subject || '(none)'}`, `keywords: ${i.keywords || '(none)'}`, `made by: ${i.creator || i.producer || '(unknown)'}${i.created ? ` on ${i.created.slice(0, 10)}` : ''}`, `page sizes (points): ${sizes.join('; ')}`, `form fields: ${d.fields.length}, marks: ${d.marks.length}`].join('\n');
+    },
+  },
+  {
+    name: 'pdf_set_info', destructive: true,
+    description: 'Set a PDF\'s title, author, subject and/or keywords (a comma-separated list); "" takes one away. The pages are not touched, and the change can be undone.',
+    inputSchema: { type: 'object', properties: { path: prop, title: { type: 'string' }, author: { type: 'string' }, subject: { type: 'string' }, keywords: { type: 'string' }, label: { type: 'string' } }, required: ['path'] },
+    run: async ({ path: p, title, author, subject, keywords, label }) => change(p, (buf) => setInfo(buf, { title, author, subject, keywords }), 'copilot', label),
+  },
+  {
+    name: 'pdf_pages', destructive: true,
+    description: 'Change the pages of a PDF you may edit, in place: what is on each page stays as it is, and the change can be undone. ops is a list done one after another, so a page number means the page at that moment (after the earlier ops). Each has an "op": "rotate" (pages, degrees 90, 180 or 270 clockwise, or -90), "delete" (pages), "move" (page, to: its new place), "blank" (after: a page number, 0 for the very start; size same | a4 | letter | legal | a5), "insert" (after, from: the full path of another PDF you may read, optional pages of it). pages is a number or a list such as "1-3, 5, 8-" or "all". A PDF keeps at least one page.',
+    inputSchema: { type: 'object', properties: { path: prop, ops: { type: 'array', items: { type: 'object', properties: { op: { type: 'string', enum: ['rotate', 'delete', 'move', 'blank', 'insert'] }, pages: {}, page: { type: 'integer' }, to: { type: 'integer' }, after: { type: 'integer' }, degrees: { type: 'integer' }, size: { type: 'string' }, from: { type: 'string' } }, required: ['op'] } }, label: { type: 'string' } }, required: ['path', 'ops'] },
+    run: async ({ path: p, ops, label }) => {
+      if (!Array.isArray(ops) || !ops.length) throw new Error('Give the changes as a list, like { "op": "rotate", "pages": "2", "degrees": 90 }.');
+      if (ops.length > 100) throw new Error('At most 100 page changes in one go.');
+      return change(p, (buf) => editPages(buf, ops, (q) => file(q).buf), 'copilot', label);
+    },
+  },
+  {
+    name: 'pdf_extract', destructive: true,
+    description: 'Make a new PDF of some pages of a PDF (pages: a number or a list such as "2-4, 7"), in a folder you may change. The original is not changed. It never replaces a file unless overwrite is true.',
+    inputSchema: { type: 'object', properties: { path: prop, pages: {}, to: { type: 'string', description: 'The full path of the new .pdf file (default: next to the original).' }, overwrite: { type: 'boolean' } }, required: ['path', 'pages'] },
+    run: async ({ path: p, pages, to, overwrite }) => {
+      const { f, buf } = file(p), target = output({ from: f, to, suffix: 'pages', ext: '.pdf', overwrite: overwrite === true, kind: PDF, what: 'PDF (.pdf) file' });
+      const r = await extract(buf, pages); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, r.buf);
+      return `Saved ${path.basename(target)} (${r.count} page${r.count === 1 ? '' : 's'}) in ${path.dirname(target)}.`;
+    },
+  },
+  {
+    name: 'pdf_merge', destructive: true,
+    description: 'Join PDFs one after another into a new PDF (paths: the full paths of the PDFs you may read, in order), in a folder you may change. The originals are not changed. It never replaces a file unless overwrite is true.',
+    inputSchema: { type: 'object', properties: { paths: { type: 'array', items: { type: 'string' } }, to: { type: 'string', description: 'The full path of the new .pdf file.' }, overwrite: { type: 'boolean' } }, required: ['paths', 'to'] },
+    run: async ({ paths, to, overwrite }) => {
+      if (!Array.isArray(paths) || paths.length < 2) throw new Error('Give at least two PDFs in "paths".');
+      if (paths.length > 50) throw new Error('At most 50 PDFs in one go.');
+      const bufs = paths.map((q) => file(q).buf), target = output({ to, overwrite: overwrite === true, kind: PDF, what: 'PDF (.pdf) file' });
+      const r = await merge(bufs); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.writeFileSync(target, r.buf);
+      return `Saved ${path.basename(target)} (${paths.length} PDFs, ${r.count} pages) in ${path.dirname(target)}.`;
+    },
+  },
   {
     name: 'pdfs_list', readOnly: true,
     description: 'List the PDF files in the folders you allowed, newest first, as JSON: path, name, modified, size. It is what the PDF screen shows when it opens.',

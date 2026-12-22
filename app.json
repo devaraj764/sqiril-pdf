@@ -55,6 +55,36 @@
       "changes": false
     },
     {
+      "name": "pdf_find",
+      "does": "Every place a word or phrase is in a PDF: page, position and line",
+      "changes": false
+    },
+    {
+      "name": "pdf_info",
+      "does": "A PDF's title, author, page count and sizes, and its form fields and marks",
+      "changes": false
+    },
+    {
+      "name": "pdf_set_info",
+      "does": "Set a PDF's title, author, subject or keywords",
+      "changes": true
+    },
+    {
+      "name": "pdf_pages",
+      "does": "Turn, delete, move or add pages of a PDF, or put pages of another PDF in",
+      "changes": true
+    },
+    {
+      "name": "pdf_extract",
+      "does": "Make a new PDF of some pages of a PDF; the original is not changed",
+      "changes": true
+    },
+    {
+      "name": "pdf_merge",
+      "does": "Join PDFs into a new PDF; the originals are not changed",
+      "changes": true
+    },
+    {
       "name": "pdf_fill",
       "does": "Fill in the form fields of a PDF in place; the change can be undone",
       "changes": true

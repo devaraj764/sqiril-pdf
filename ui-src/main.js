@@ -27,15 +27,15 @@ function paintList() {
   const box = $('files'), shown = select(ex.files, ex), groups = foldersOf(ex.files);
   $('searchTools').hidden = !ex.files.length;
   $('count').textContent = ex.files.length ? `${shown.length === ex.files.length ? shown.length : `${shown.length} of ${ex.files.length}`} file${ex.files.length === 1 ? '' : 's'}${ex.more ? ' (the newest are shown)' : ''}` : '';
-  $('folders').replaceChildren(...(groups.length > 1 ? [{ dir: '', label: 'All', count: ex.files.length }, ...groups] : []).map((g) => {
+  $('folders').replaceChildren(...(groups.length > 1 ? [{ dir: '', label: 'All', count: ex.files.length }, ...groups] : []).map((g, gi) => {
     const chip = el('button', { type: 'button', className: 'chip' }, g.label, el('i', { textContent: String(g.count) }));
-    chip.title = g.dir || 'Every folder'; chip.setAttribute('aria-pressed', String(ex.dir === g.dir));
+    chip.title = g.dir || 'Every folder'; chip.dataset.testid = `pdf-folder-${gi}`; chip.setAttribute('aria-pressed', String(ex.dir === g.dir));
     chip.onclick = () => { ex.dir = g.dir; paintList(); }; return chip;
   }));
   if (!ex.files.length) { box.replaceChildren(el('p', { className: 'muted empty', textContent: 'No PDF files in the folders you chose for this app. Add a folder on the Apps page.' })); return; }
   if (!shown.length) { box.replaceChildren(el('p', { className: 'muted empty', textContent: ex.q.trim() ? `No PDF matches "${ex.q.trim()}".` : 'No PDF in this folder.' })); return; }
-  box.replaceChildren(...shown.map((f) => {
-    const b = el('button', { type: 'button', className: 'file' });
+  box.replaceChildren(...shown.map((f, fi) => {
+    const b = el('button', { type: 'button', className: 'file' }); b.dataset.testid = `pdf-file-${fi}`;
     const ico = el('span', { className: 'ico' }); ico.innerHTML = ICON; ico.style.cssText = 'background: color-mix(in srgb, #dc2626 16%, transparent); color: #dc2626';
     const where = foldersOf([f])[0].label;
     b.append(ico, el('span', { className: 'txt' }, el('b', { textContent: cleanName(f) }), el('span', { className: 'muted', textContent: `${where} · ${ago(f.modified)} · ${sizeLabel(f.size)}` })));
@@ -44,6 +44,7 @@ function paintList() {
 }
 
 async function showList() {
+  state.sqiril?.setFile?.(null); // the window's address goes back to the file list
   state.file = null; stopWatching(); closeDoc();
   for (const id of ['book', 'side', 'thumbs', 'tools', 'panelBtn']) $(id).hidden = true;
   $('picker').hidden = false; $('title').textContent = 'PDF'; say(''); $('back').hidden = true;
@@ -131,7 +132,7 @@ function buildPages(first) {
   const pages = $('pages'); closeDoc(); const els = [];
   state.info.sizes.forEach((s, i) => {
     const canvas = el('canvas'), text = el('div', { className: 'textLayer' }), ov = el('div', { className: 'ov' }), pg = el('div', { className: 'pg' }, canvas, text, ov);
-    pg.dataset.i = String(i); pg.onclick = (e) => onPageClick(e, i); els.push(pg); state.pages.push({ el: pg, canvas, text, ov, done: 0, busy: false, task: null });
+    pg.dataset.i = String(i); pg.dataset.testid = `pdf-page-${i + 1}`; pg.onclick = (e) => onPageClick(e, i); els.push(pg); state.pages.push({ el: pg, canvas, text, ov, done: 0, busy: false, task: null });
   });
   pages.replaceChildren(...els);
   if (first || state.fit) state.scale = fitScale();
@@ -145,7 +146,7 @@ function buildThumbs() {
   thumbObserver = new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) { thumbObserver.unobserve(e.target); drawThumb(e.target); } }, { root: strip, rootMargin: '300px' });
   strip.replaceChildren(...state.info.sizes.map((s, i) => {
     const w = 96, h = Math.round(w * s.h / s.w), c = el('canvas'); c.width = w; c.height = h; c.style.width = `${w}px`; c.style.height = `${h}px`;
-    const b = el('button', { type: 'button', className: 'th' }, c, el('span', { textContent: String(i + 1) })); b.dataset.i = String(i); b.setAttribute('aria-label', `Page ${i + 1}`);
+    const b = el('button', { type: 'button', className: 'th' }, c, el('span', { textContent: String(i + 1) })); b.dataset.i = String(i); b.dataset.testid = `pdf-thumb-${i + 1}`; b.setAttribute('aria-label', `Page ${i + 1}`);
     b.onclick = () => goTo(i); thumbObserver.observe(b); return b;
   }));
 }
@@ -168,6 +169,7 @@ async function load(path, { first = false } = {}) {
 }
 
 async function openFile(path, shownName) {
+  state.sqiril?.setFile?.(path); // the window's address follows the file, so a reload comes back to it
   $('picker').hidden = true; for (const id of ['book', 'thumbs', 'tools', 'panelBtn']) $(id).hidden = false; $('back').hidden = false; say('Opening…'); state.lastTurns = -1; state.sideOpen = false; state.dirty.clear();
   try { await load(path, { first: true }); $('title').textContent = shownName || state.file.name; say(''); startWatching(); goTo(0); }
   catch (e) { say(String(e.message || e), true); showList(); }
@@ -234,7 +236,7 @@ function syncSide() {
 
 function fieldRow(f) {
   const row = el('div', { className: 'field' }), id = `f-${state.info.fields.indexOf(f)}`, label = el('label', { htmlFor: id }, f.name, el('span', { className: 'kind', textContent: ` · ${f.type}${f.page >= 0 ? `, page ${f.page + 1}` : ''}` }));
-  row.dataset.name = f.name; row.append(label);
+  row.dataset.name = f.name; row.dataset.testid = `pdf-field-${f.name}`; row.append(label);
   let input;
   if (f.readOnly || f.type === 'signature' || f.type === 'button') { input = el('span', { className: 'muted', textContent: f.readOnly ? 'Read-only' : 'Cannot be filled in here' }); }
   else if (f.type === 'checkbox') { input = el('input', { type: 'checkbox', id, checked: f.value === true }); input.onchange = () => queueField(f.name, input.checked); label.prepend(input, ' '); return row; }
@@ -269,7 +271,7 @@ function paintPanel() {
   $('marks').replaceChildren(...state.info.marks.map((m) => {
     const row = el('div', { className: 'mk' }), what = el('span', { className: 'what', textContent: `${KIND[m.type]} · page ${m.page + 1}${m.text || m.contents ? ` · ${short(m.text || m.contents, 40)}` : ''}` });
     what.onclick = () => goTo(m.page); what.title = m.text || m.contents || '';
-    const rm = el('button', { type: 'button', className: 'quiet', textContent: 'Remove' }); rm.onclick = () => saveEdit({ remove: [m.id], label: 'removed a mark' }, 'Removed');
+    const rm = el('button', { type: 'button', className: 'quiet', textContent: 'Remove' }); rm.dataset.testid = `pdf-mark-remove-${m.id}`; rm.onclick = () => saveEdit({ remove: [m.id], label: 'removed a mark' }, 'Removed');
     row.append(what, rm); return row;
   }));
   paintChanges();
@@ -299,7 +301,7 @@ function paintChanges() {
         else msg.textContent = text;
       } finally { state.busy = false; }
     };
-    const keep = el('button', { type: 'button', textContent: 'Keep' }), undo = el('button', { type: 'button', className: 'quiet', textContent: 'Undo' });
+    const keep = el('button', { type: 'button', textContent: 'Keep' }), undo = el('button', { type: 'button', className: 'quiet', textContent: 'Undo' }); keep.dataset.testid = 'pdf-keep'; undo.dataset.testid = 'pdf-undo';
     keep.onclick = () => act('pdf_keep'); undo.onclick = () => act('pdf_undo');
     card.append(ul, el('div', { className: 'row' }, keep, undo), msg); return card;
   }));

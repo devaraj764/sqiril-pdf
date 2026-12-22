@@ -77,7 +77,7 @@ function fieldsOf(doc) {
 /** What a PDF holds that matters here: page count, form fields and Sqiril's marks. */
 export async function describe(buf) {
   const doc = await open(buf);
-  return { pages: doc.getPageCount(), sizes: doc.getPages().map((p) => { const { width, height } = p.getSize(); return { w: Math.round(width * 100) / 100, h: Math.round(height * 100) / 100 }; }), fields: fieldsOf(doc), marks: marksOf(doc) };
+  return { pages: doc.getPageCount(), sizes: doc.getPages().map((p) => { const { width, height } = p.getSize(); return { w: Math.round(width * 100) / 100, h: Math.round(height * 100) / 100 }; }), fields: fieldsOf(doc), marks: marksOf(doc), rotations: doc.getPages().map((p) => p.getRotation().angle) };
 }
 
 const save = async (doc) => { try { return Buffer.from(await doc.save()); } catch (e) { throw new Error(`The PDF could not be saved with that (${String(e?.message || e).slice(0, 140)}). A character the form's font does not have is the usual cause.`); } };
@@ -219,5 +219,7 @@ export function diff(before, after) {
   const had = new Map(before.marks.map((m) => [m.id, m])), has = new Map(after.marks.map((m) => [m.id, m]));
   for (const m of after.marks) if (!had.has(m.id)) out.push({ kind: 'mark', op: 'added', id: m.id, type: m.type, page: m.page, text: m.text || m.contents, summary: `Added ${m.type === 'highlight' ? 'a highlight' : m.type === 'note' ? 'a note' : 'text'} on page ${m.page + 1}${m.text || m.contents ? `: ${(m.text || m.contents).slice(0, 80)}` : ''}` });
   for (const m of before.marks) if (!has.has(m.id)) out.push({ kind: 'mark', op: 'removed', id: m.id, type: m.type, page: m.page, text: m.text || m.contents, summary: `Removed ${m.type === 'highlight' ? 'a highlight' : m.type === 'note' ? 'a note' : 'text'} on page ${m.page + 1}${m.text || m.contents ? `: ${(m.text || m.contents).slice(0, 80)}` : ''}` });
+  if (before.pages !== after.pages) out.push({ kind: 'pages', summary: `Pages: ${before.pages} → ${after.pages}` });
+  else (after.rotations || []).forEach((r, k) => { if (before.rotations && before.rotations[k] !== undefined && before.rotations[k] !== r) out.push({ kind: 'pages', page: k, summary: `Page ${k + 1} turned to ${r} degrees` }); });
   return out;
 }
