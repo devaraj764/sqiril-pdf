@@ -1,7 +1,7 @@
 {
   "id": "pdf",
   "name": "PDF",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open PDFs in Sqiril, mark them up and fill them in yourself, and watch the Copilot do the same, with Keep and Undo for each change.",
   "about": "A PDF viewer and form filler in Sqiril's window. The Copilot reads the text of PDFs in the folders you choose, fills in their forms, and highlights, notes and types on them; you see its changes marked on the page, and Keep or Undo each one. The text and pictures already in the PDF are never changed. Nothing is uploaded: the app has no network access.",
   "author": "Sqiril",

@@ -1,6 +1,6 @@
 {
   "name": "sqiril-pdf",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "A PDF app for [Sqiril Copilot](https://github.com/devaraj764/SqirilCopilot): read, mark up and fill in PDFs, with the Copilot finding and filling the parts you ask for.",
   "type": "module",
